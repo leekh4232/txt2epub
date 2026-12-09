@@ -19,16 +19,17 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&display=swap">
 <style>
   :root {
-    /* 종이와 잉크. 강조색은 프로그램의 단추 색과 같다. */
-    --desk: #efebe2;
-    --paper: #fbf9f4;
-    --ink: #1d1b24;
-    --ink-2: #4a4757;
-    --ink-3: #6f6b7c;
-    --hair: #dcd6c8;
+    /* 프로그램 화면과 같은 차가운 회색 바탕과 남색 잉크. 강조색은 프로그램의 단추 색과 같다. */
+    --desk: #eceef3;
+    --paper: #ffffff;
+    --ink: #171a2b;
+    --ink-2: #454b63;
+    --ink-3: #5a607a;
+    --hair: #d5d9e4;
+    --field: #e1e4ed;
     --accent: #4f46e5;
     --accent-deep: #3d35c4;
-    --accent-wash: #e9e7fc;
+    --accent-wash: #e6e5fb;
 
     --sans: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
     --serif: "Noto Serif KR", "Apple SD Gothic Neo", "Batang", serif;
@@ -55,14 +56,14 @@
   a:hover { color: var(--accent); }
   img { max-width: 100%; height: auto; display: block; }
   code, kbd { font-family: var(--mono); font-size: 0.88em; }
-  code { background: #ece8dd; border-radius: 4px; padding: 0.1em 0.4em; }
+  code { background: var(--field); border-radius: 4px; padding: 0.1em 0.4em; }
 
   .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
 
   /* 머리띠: 책의 면주처럼 얇게 */
   .head {
     position: sticky; top: 0; z-index: 10;
-    background: rgba(239, 235, 226, 0.92);
+    background: rgba(236, 238, 243, 0.92);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--hair);
   }
@@ -101,25 +102,26 @@
   .raw, .page {
     width: 62%;
     border: 1px solid var(--hair); border-radius: 6px;
-    box-shadow: 0 18px 40px -22px rgba(40, 32, 12, 0.45);
+    box-shadow: 0 18px 40px -22px rgba(20, 24, 48, 0.4);
   }
   .raw {
     position: absolute; left: 0; top: 0; max-height: calc(100% - 40px); overflow: hidden; transform: rotate(-2.5deg);
-    background: #fff; padding: 22px 22px 26px;
-    font-family: var(--mono); font-size: 13.5px; line-height: 1.7; color: #3b3944; white-space: pre-wrap;
+    background: #f7f8fb; padding: 22px 22px 26px;
+    font-family: var(--mono); font-size: 13.5px; line-height: 1.7; color: #3a3f55; white-space: pre-wrap;
   }
   .raw b { font-weight: 400; background: #fff3c4; }
   .page {
     position: relative; margin-left: auto; transform: rotate(1.6deg);
     background: var(--paper); padding: 30px 30px 34px; font-family: var(--serif);
   }
-  .page .vol { font-family: var(--sans); font-size: 12px; letter-spacing: 0.18em; color: var(--ink-3); margin: 0 0 6px; }
-  .page h3 { font-family: var(--sans); font-weight: 700; font-size: 21px; margin: 0 0 4px; }
-  .page h4 { font-family: var(--sans); font-weight: 500; font-size: 14px; color: var(--ink-2); margin: 0 0 18px; }
   .page p { font-size: 15px; line-height: 1.95; margin: 0; text-indent: 1em; }
+  .page .vol, .page .pg-ch, .page .pg-ep { font-family: var(--sans); text-indent: 0; line-height: 1.5; }
+  .page .vol { font-size: 12px; letter-spacing: 0.18em; color: var(--ink-3); margin: 0 0 6px; }
+  .page .pg-ch { font-weight: 700; font-size: 21px; margin: 0 0 4px; }
+  .page .pg-ep { font-weight: 500; font-size: 14px; color: var(--ink-2); margin: 0 0 18px; }
   .page .toc { margin: 20px 0 0; padding: 14px 0 0; border-top: 1px solid var(--hair); list-style: none; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
   .page .toc li { display: flex; gap: 8px; }
-  .page .toc li::after { content: ""; flex: 1; border-bottom: 1px dotted #b9b2a1; transform: translateY(-6px); order: 1; }
+  .page .toc li::after { content: ""; flex: 1; border-bottom: 1px dotted #b3b8c8; transform: translateY(-6px); order: 1; }
   .page .toc li span { order: 2; color: var(--ink-3); }
   .tag {
     position: absolute; font-size: 12px; font-weight: 600; letter-spacing: 0.04em;
@@ -130,7 +132,7 @@
 
   .shot {
     margin: 0; border: 1px solid var(--hair); border-radius: 14px; overflow: hidden;
-    background: #f3f4f6; box-shadow: 0 30px 60px -36px rgba(40, 32, 12, 0.5);
+    background: #f3f4f6; box-shadow: 0 30px 60px -36px rgba(20, 24, 48, 0.42);
   }
   .hero-shot { padding-top: 56px; }
 
@@ -143,7 +145,7 @@
   /* 하는 일: 차례처럼 한 줄씩 */
   .rows { margin: 0; border-top: 1px solid var(--ink); }
   .rows > div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; padding: 22px 0; border-bottom: 1px solid var(--hair); }
-  .rows dt { font-family: var(--serif); font-weight: 600; font-size: 19px; }
+  .rows dt { font-family: var(--serif); font-weight: 600; font-size: 22px; line-height: 1.45; }
   .rows dd { margin: 0; color: var(--ink-2); }
 
   .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin-top: 28px; }
@@ -153,19 +155,19 @@
   /* 내려받기 */
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .card { background: var(--paper); border: 1px solid var(--hair); border-radius: 16px; padding: 28px; }
-  .card h3 { font-size: 22px; margin: 0 0 4px; }
+  .card h3 { font-size: 24px; margin: 0 0 4px; }
   .card .file { font-family: var(--mono); font-size: 13.5px; color: var(--ink-3); margin: 0 0 16px; }
   .card ul { margin: 0 0 22px; padding-left: 1.1em; color: var(--ink-2); }
-  .note { margin: 24px 0 0; padding: 16px 20px; border-left: 3px solid var(--accent); background: var(--accent-wash); border-radius: 0 10px 10px 0; color: var(--ink); }
+  .note { margin: 24px 0 0; padding: 16px 20px; border: 1px solid #cbc8f4; background: var(--accent-wash); border-radius: 10px; color: var(--ink); }
   .note + .note { margin-top: 12px; }
-  .note.plain { border-left-color: var(--ink); background: #e6e1d5; }
+  .note.plain { border-color: var(--hair); background: var(--field); }
 
   /* 설치 */
-  .steps h3 { font-size: 20px; margin: 0 0 10px; }
+  .steps h3 { margin: 0 0 10px; }
   .steps ol { margin: 0; padding-left: 1.3em; color: var(--ink-2); }
   .steps li { margin-bottom: 8px; }
   .steps li::marker { font-family: var(--serif); font-weight: 600; color: var(--accent-deep); }
-  pre { margin: 12px 0 0; padding: 14px 16px; background: #23212b; color: #f1eee6; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 13.5px; line-height: 1.6; }
+  pre { margin: 12px 0 0; padding: 14px 16px; background: #1f2233; color: #eef0f6; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 13.5px; line-height: 1.6; }
 
   /* 자동 업데이트 */
   .update { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 48px; align-items: start; }
@@ -175,7 +177,7 @@
   /* 판권 */
   .colophon { margin-top: 96px; border-top: 1px solid var(--ink); padding: 36px 0 64px; font-size: 14.5px; color: var(--ink-2); }
   .colophon .wrap { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; }
-  .colophon h2 { font-size: 19px; margin: 0; }
+  .colophon h2 { font-size: 24px; margin: 0; }
   .colophon p { margin: 0 0 10px; }
 
   @media (max-width: 880px) {
@@ -240,8 +242,8 @@
 <b>2장 젖은 우산(1)</b></div>
         <div class="page" aria-hidden="true">
           <p class="vol">1권</p>
-          <h3>1장 첫 만남</h3>
-          <h4>첫 만남 (1)</h4>
+          <p class="pg-ch">1장 첫 만남</p>
+          <p class="pg-ep">첫 만남 (1)</p>
           <p>비가 그친 아침이었다.</p>
           <p>골목 끝 책방에는 불이 켜져 있었다.</p>
           <ul class="toc">
