@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "txt2epub"
+version = "0.1.0"
+description = "Markdown·TXT 원고를 EPUB 전자책으로 만드는 데스크톱 프로그램 (PySide6, pandoc)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["PySide6-Essentials>=6.6", "truststore>=0.9"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyinstaller>=6.6", "pillow>=10"]
+
+[project.gui-scripts]
+txt2epub = "txt2epub.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["txt2epub*"]
+
+[tool.setuptools.package-data]
+txt2epub = ["resources/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

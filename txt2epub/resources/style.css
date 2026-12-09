@@ -1,0 +1,282 @@
+/* EPUB 변환기(txt2epub) 내장 스타일시트
+ * pandoc 의 기본 EPUB 스타일시트(data/epub.css, Copyright (C) John MacFarlane)를 바탕으로 고친 파일이며
+ * GNU GPL 2.0 이상(GPL-2.0-or-later)을 따릅니다. https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ */
+/* === Embedded fonts: pandoc --epub-embed-font 로 넣은 폰트는 EPUB/fonts/ 에 위치 === */
+@font-face {
+  font-family: "DM";            /* Pretendard Medium (제목·목록 산세리프) */
+  src: url("../fonts/Pretendard-Medium.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "DM";
+  src: url("../fonts/Pretendard-Medium.otf") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+}
+@font-face {
+  font-family: "DM";
+  src: url("../fonts/Pretendard-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "DB";            /* Pretendard Bold 별칭(선택) */
+  src: url("../fonts/Pretendard-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "BL";            /* Noto Serif KR Light (본문 세리프) */
+  src: url("../fonts/NotoSerifKR-Light.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "BL";
+  src: url("../fonts/NotoSerifKR-Light.otf") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+}
+@font-face {
+  font-family: "BL";
+  src: url("../fonts/NotoSerifKR-Light.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Cmsn";          /* Crimson Roman (영문용) */
+  src: url("../fonts/Crimson-Roman.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Cmsn";
+  src: url("../fonts/Crimson-Roman.otf") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+}
+@font-face {
+  font-family: "Cmsn";
+  src: url("../fonts/Crimson-Roman.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+}
+
+/* === Base reset & typography === */
+* {
+  margin: 0;
+  padding: 0;
+}
+
+html, body, div, span, applet, object, iframe, h1, h2, h3, h4, h5, h6, p,
+blockquote, pre, a, abbr, acronym, address, big, cite, code, del, dfn, em, img,
+ins, kbd, q, s, samp, small, strike, strong, sub, sup, tt, var, b, u, i, center,
+fieldset, form, label, legend, table, caption, tbody, tfoot, thead, tr, th, td,
+article, aside, canvas, details, embed, figure, figcaption, footer, header,
+hgroup, menu, nav, output, ruby, section, summary, time, mark, audio, video, dl, dt, dd {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  line-height: 1.4;
+  vertical-align: baseline;
+  font-family: BL, sans-serif;
+  word-break: break-all;
+  font-size: 16px;
+}
+
+ol, ul, li {
+    border: 0;
+    line-height: 1.4;
+    vertical-align: baseline;
+    word-break: break-all;
+}
+
+p {
+  text-indent: 1em;
+  margin: 1em 0;
+  widows: 2;
+  orphans: 2;
+}
+
+img { max-width: 100%; }
+
+sup, sub {
+  font-size: smaller;
+  font-family: BL, serif;
+}
+sup { vertical-align: super; }
+sub { vertical-align: sub; }
+
+h1 {
+  margin: 5em 0 5em 0;
+  font-size: 1.3em;
+  page-break-before: always;
+  line-height: 150%;
+  font-weight: 700;
+}
+h2 {
+  margin: 4em 0 4em 0;
+  font-size: 1.2em;
+  line-height: 135%;
+  page-break-before: always;
+}
+h3 { margin: 3em 0; font-size: 1.1em; page-break-before: always; }
+h4 { margin: 1.5em 0; font-size: 1em; }
+h5 { margin: 1.4em 0; font-size: 1em; }
+h6 { font-size: 1.3em; }
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: DM, sans-serif;
+  text-indent: 0;
+  text-align: left;
+  font-weight: bold !important;
+  page-break-after: avoid;
+  page-break-inside: avoid;
+}
+
+ol, ul {
+  margin-top: 1.5em;
+  margin-bottom: 1.5em;
+  font-family: DM, sans-serif;
+}
+
+li {
+    margin-top: 0.7em;
+    margin-bottom: 0.7em;
+    font-size: 0.9em;
+    font-family: DM, sans-serif;
+}
+
+li p, li b, li strong, li span {
+    margin: 0;
+    text-indent: 0;
+    font-size: 0.95em;
+    font-family: DM, sans-serif;
+}
+
+li b, li strong {
+    font-weight: bold !important;
+}
+
+li ol, li ul {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    margin-left: 1em;
+    list-style: circle;
+}
+
+blockquote { margin: 1em 0 1em 1.7em; }
+
+code, pre, pre code, .sourceCode {
+  font-family: BL, Menlo, Monaco, "Lucida Console", Consolas, monospace;
+  font-size: 95%;
+  font-style: italic;
+  margin: 0;
+  hyphens: manual;
+  background: transparent;
+  overflow: visible;
+  white-space: pre-wrap;
+}
+
+hr {
+  background-color: #1a1a1a;
+  border: none;
+  height: 1px;
+  margin: 1em 0;
+}
+
+table {
+  margin: 1em 0;
+  border-collapse: collapse;
+  width: 100%;
+  overflow-x: auto;
+  display: block;
+  font-family: DM, sans-serif;
+}
+table caption { margin-bottom: 0.75em; }
+tbody {
+  margin-top: 0.5em;
+  border-top: 1px solid #1a1a1a;
+  border-bottom: 1px solid #1a1a1a;
+}
+th, td { padding: 0.25em 0.5em; }
+th { border-top: 1px solid #1a1a1a; }
+
+header {
+  margin-bottom: 4em;
+  text-align: center;
+  font-family: BL, serif;
+}
+
+/* TOC */
+#TOC li { list-style: none; font-size: 0.8em; font-family: BL, serif; }
+#TOC ul { padding-left: 1.3em; font-size: 0.8em; font-family: BL, serif; }
+#TOC > ul { padding-left: 0; font-size: 0.7em; font-family: BL, serif; }
+#TOC a:not(:hover) { text-decoration: none; }
+
+/* Small-caps & quotes */
+span.smallcaps { font-variant: small-caps; font-family: BL, serif; }
+q { quotes: "“" "”" "‘" "’"; }
+
+/* Columns */
+div.column { display: inline-block; vertical-align: top; width: 50%; font-family: BL, serif; }
+
+/* Hanging indent */
+div.hanging-indent { margin-left: 1.5em; text-indent: -1.5em; font-family: BL, serif; }
+
+/* Task list */
+ul.task-list { list-style: none; font-family: BL, serif; }
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em; margin: 0 0.8em 0.2em -1.6em; vertical-align: middle;
+}
+
+/* Display math */
+.display.math { display: block; text-align: center; margin: 0.5rem auto; font-family: DM, serif; }
+
+/* Title/author/date placeholders (필요시 스타일링) */
+h1.title {}
+p.author {}
+p.date {}
+
+nav#toc ol, nav#landmarks ol {
+  padding: 0;
+  margin-left: 1em;
+  font-family: DM, serif;
+}
+nav#toc ol li, nav#landmarks ol li {
+  list-style-type: none;
+  margin: 0;
+  padding: 0;
+  font-family: DM, serif;
+}
+
+a.footnote-ref { vertical-align: super; font-family: DM, serif; }
+
+em, em em em, em em em em em { font-style: italic; font-family: DM, serif; }
+em em, em em em em { font-style: normal; font-family: DM, serif; }
+
+/* iBooks overflow workaround */
+@media screen {
+  .sourceCode {
+    overflow: visible !important;
+    white-space: pre-wrap !important;
+  }
+}
+
+/* 장면 전환 구분 기호 (☆ ☆ ☆) */
+p.scene-break {
+  text-indent: 0;
+  text-align: center;
+  margin: 2em 0;
+}
+
+/* 작품 소개 등 줄 단위 문단 (line block) */
+div.line-block {
+  margin: 1em 0;
+  line-height: 1.6;
+}
