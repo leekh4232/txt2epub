@@ -4,18 +4,403 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>txt2epub</title>
-<meta name="description" content="Markdown·TXT 원고를 EPUB 전자책으로 만드는 데스크톱 프로그램입니다.">
+<meta name="description" content="소설 txt 원고의 권·장·회차 제목을 찾아 목차를 만들고, 표지와 글꼴을 담은 EPUB 전자책으로 바꾸는 macOS · Windows 프로그램.">
+<meta name="color-scheme" content="light">
+<meta property="og:title" content="txt2epub">
+<meta property="og:description" content="소설 txt 원고의 권·장·회차 제목을 찾아 목차를 만들고, 표지와 글꼴을 담은 EPUB 전자책으로 바꾸는 macOS · Windows 프로그램.">
+<meta property="og:image" content="https://txt2epub.hossam.kr/assets/screen-main.png">
+<meta property="og:url" content="https://txt2epub.hossam.kr/">
+<link rel="canonical" href="https://txt2epub.hossam.kr/">
+<link rel="icon" href="assets/icon.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&display=swap">
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; background: #f3f4f6; color: #16181b; }
-  main { padding: 32px 16px; text-align: center; }
-  h1 { margin: 0 0 12px; font-size: 28px; }
-  p { margin: 0; color: #5f6672; line-height: 1.6; }
+  :root {
+    /* 종이와 잉크. 강조색은 프로그램의 단추 색과 같다. */
+    --desk: #efebe2;
+    --paper: #fbf9f4;
+    --ink: #1d1b24;
+    --ink-2: #4a4757;
+    --ink-3: #6f6b7c;
+    --hair: #dcd6c8;
+    --accent: #4f46e5;
+    --accent-deep: #3d35c4;
+    --accent-wash: #e9e7fc;
+
+    --sans: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --serif: "Noto Serif KR", "Apple SD Gothic Neo", "Batang", serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { background: var(--desk); scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--desk);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 17px;
+    line-height: 1.75;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--accent-deep); text-underline-offset: 3px; }
+  a:hover { color: var(--accent); }
+  img { max-width: 100%; height: auto; display: block; }
+  code, kbd { font-family: var(--mono); font-size: 0.88em; }
+  code { background: #ece8dd; border-radius: 4px; padding: 0.1em 0.4em; }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+
+  /* 머리띠: 책의 면주처럼 얇게 */
+  .head {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(239, 235, 226, 0.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--hair);
+  }
+  .head .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); text-decoration: none; }
+  .brand img { width: 28px; height: 28px; border-radius: 7px; }
+  .head nav { margin-left: auto; display: flex; gap: 22px; font-size: 15px; }
+  .head nav a { color: var(--ink-2); text-decoration: none; }
+  .head nav a:hover { color: var(--accent-deep); }
+
+  /* 첫 화면 */
+  .hero { padding: 72px 0 40px; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 56px; align-items: center; }
+  .eyebrow { font-size: 14px; letter-spacing: 0.04em; color: var(--ink-3); margin: 0 0 14px; }
+  h1 {
+    font-family: var(--serif); font-weight: 700;
+    font-size: clamp(40px, 5.6vw, 68px); line-height: 1.18; letter-spacing: -0.02em;
+    margin: 0 0 22px;
+  }
+  .lead { font-size: 19px; color: var(--ink-2); margin: 0 0 30px; max-width: 30em; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn {
+    display: inline-flex; flex-direction: column; justify-content: center;
+    padding: 12px 22px; border-radius: 12px; text-decoration: none; line-height: 1.35;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff; font-weight: 650;
+  }
+  .btn:hover { background: var(--accent-deep); border-color: var(--accent-deep); color: #fff; }
+  .btn small { font-weight: 400; font-size: 13px; opacity: 0.85; }
+  .btn.line { background: transparent; color: var(--accent-deep); }
+  .btn.line:hover { background: var(--accent-wash); color: var(--accent-deep); }
+  .meta { margin: 18px 0 0; font-size: 14px; color: var(--ink-3); }
+
+  /* 원고가 책이 되는 그림 */
+  /* 높이는 책 쪽(.page)이 정하고, 원고 쪽(.raw)은 그 뒤에 겹쳐 놓는다 */
+  .turn { position: relative; padding: 74px 0 24px; }
+  .raw, .page {
+    width: 62%;
+    border: 1px solid var(--hair); border-radius: 6px;
+    box-shadow: 0 18px 40px -22px rgba(40, 32, 12, 0.45);
+  }
+  .raw {
+    position: absolute; left: 0; top: 0; max-height: calc(100% - 40px); overflow: hidden; transform: rotate(-2.5deg);
+    background: #fff; padding: 22px 22px 26px;
+    font-family: var(--mono); font-size: 13.5px; line-height: 1.7; color: #3b3944; white-space: pre-wrap;
+  }
+  .raw b { font-weight: 400; background: #fff3c4; }
+  .page {
+    position: relative; margin-left: auto; transform: rotate(1.6deg);
+    background: var(--paper); padding: 30px 30px 34px; font-family: var(--serif);
+  }
+  .page .vol { font-family: var(--sans); font-size: 12px; letter-spacing: 0.18em; color: var(--ink-3); margin: 0 0 6px; }
+  .page h3 { font-family: var(--sans); font-weight: 700; font-size: 21px; margin: 0 0 4px; }
+  .page h4 { font-family: var(--sans); font-weight: 500; font-size: 14px; color: var(--ink-2); margin: 0 0 18px; }
+  .page p { font-size: 15px; line-height: 1.95; margin: 0; text-indent: 1em; }
+  .page .toc { margin: 20px 0 0; padding: 14px 0 0; border-top: 1px solid var(--hair); list-style: none; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
+  .page .toc li { display: flex; gap: 8px; }
+  .page .toc li::after { content: ""; flex: 1; border-bottom: 1px dotted #b9b2a1; transform: translateY(-6px); order: 1; }
+  .page .toc li span { order: 2; color: var(--ink-3); }
+  .tag {
+    position: absolute; font-size: 12px; font-weight: 600; letter-spacing: 0.04em;
+    padding: 3px 10px; border-radius: 999px; background: var(--ink); color: #fff;
+  }
+  .tag.t1 { left: 10px; top: -14px; }
+  .tag.t2 { right: 14px; top: 58px; background: var(--accent); }
+
+  .shot {
+    margin: 0; border: 1px solid var(--hair); border-radius: 14px; overflow: hidden;
+    background: #f3f4f6; box-shadow: 0 30px 60px -36px rgba(40, 32, 12, 0.5);
+  }
+  .hero-shot { padding-top: 56px; }
+
+  /* 장(章) */
+  section.ch { padding: 84px 0 0; }
+  .ch-no { font-family: var(--serif); font-size: 15px; color: var(--accent-deep); letter-spacing: 0.08em; margin: 0 0 6px; }
+  h2 { font-family: var(--serif); font-weight: 700; font-size: clamp(28px, 3.4vw, 38px); line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 14px; }
+  .ch-lead { color: var(--ink-2); max-width: 40em; margin: 0 0 34px; }
+
+  /* 하는 일: 차례처럼 한 줄씩 */
+  .rows { margin: 0; border-top: 1px solid var(--ink); }
+  .rows > div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; padding: 22px 0; border-bottom: 1px solid var(--hair); }
+  .rows dt { font-family: var(--serif); font-weight: 600; font-size: 19px; }
+  .rows dd { margin: 0; color: var(--ink-2); }
+
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin-top: 28px; }
+  figure { margin: 0; }
+  figcaption { font-size: 15px; color: var(--ink-3); margin-top: 12px; }
+
+  /* 내려받기 */
+  .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .card { background: var(--paper); border: 1px solid var(--hair); border-radius: 16px; padding: 28px; }
+  .card h3 { font-size: 22px; margin: 0 0 4px; }
+  .card .file { font-family: var(--mono); font-size: 13.5px; color: var(--ink-3); margin: 0 0 16px; }
+  .card ul { margin: 0 0 22px; padding-left: 1.1em; color: var(--ink-2); }
+  .note { margin: 24px 0 0; padding: 16px 20px; border-left: 3px solid var(--accent); background: var(--accent-wash); border-radius: 0 10px 10px 0; color: var(--ink); }
+  .note + .note { margin-top: 12px; }
+  .note.plain { border-left-color: var(--ink); background: #e6e1d5; }
+
+  /* 설치 */
+  .steps h3 { font-size: 20px; margin: 0 0 10px; }
+  .steps ol { margin: 0; padding-left: 1.3em; color: var(--ink-2); }
+  .steps li { margin-bottom: 8px; }
+  .steps li::marker { font-family: var(--serif); font-weight: 600; color: var(--accent-deep); }
+  pre { margin: 12px 0 0; padding: 14px 16px; background: #23212b; color: #f1eee6; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 13.5px; line-height: 1.6; }
+
+  /* 자동 업데이트 */
+  .update { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 48px; align-items: start; }
+  .update ul { margin: 0; padding-left: 1.1em; color: var(--ink-2); }
+  .update li { margin-bottom: 10px; }
+
+  /* 판권 */
+  .colophon { margin-top: 96px; border-top: 1px solid var(--ink); padding: 36px 0 64px; font-size: 14.5px; color: var(--ink-2); }
+  .colophon .wrap { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; }
+  .colophon h2 { font-size: 19px; margin: 0; }
+  .colophon p { margin: 0 0 10px; }
+
+  @media (max-width: 880px) {
+    body { font-size: 16px; }
+    .wrap { padding: 0 20px; }
+    .head nav { gap: 14px; font-size: 14px; }
+    .head nav a.opt { display: none; }
+    .hero { padding-top: 44px; }
+    .hero-grid, .update, .cards, .pair, .colophon .wrap { grid-template-columns: minmax(0, 1fr); }
+    .hero-grid { gap: 44px; }
+    .turn { max-width: 460px; }
+    .rows > div { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 18px 0; }
+    section.ch { padding-top: 64px; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
 </head>
 <body>
-<main>
-  <h1>txt2epub</h1>
-  <p>Markdown·TXT 원고를 EPUB 전자책으로 만드는 데스크톱 프로그램입니다.<br>소개 페이지를 준비하고 있습니다.</p>
+
+<header class="head">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="28" height="28">txt2epub</a>
+    <nav aria-label="차례">
+      <a class="opt" href="#features">하는 일</a>
+      <a class="opt" href="#screens">화면</a>
+      <a href="#download">내려받기</a>
+      <a href="#install">설치</a>
+      <a class="opt" href="#update">업데이트</a>
+      <a href="https://github.com/leekh4232/txt2epub">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <section class="hero" aria-labelledby="h-top">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">macOS · Windows용 무료 프로그램</p>
+        <h1 id="h-top">txt 원고를<br>전자책 한 권으로</h1>
+        <p class="lead">소설 txt 원고의 권·장·회차 제목을 찾아 목차를 만들고, 표지와 글꼴을 담은 EPUB 파일로 바꿉니다. 변환은 내 컴퓨터에서 하고, 원고를 어디에도 올리지 않습니다.</p>
+        <div class="buttons">
+          <a class="btn" href="https://github.com/leekh4232/txt2epub/releases/latest/download/txt2epub-macos-arm64.zip">macOS용 내려받기<small>Apple Silicon · zip</small></a>
+          <a class="btn line" href="https://github.com/leekh4232/txt2epub/releases/latest/download/txt2epub-windows-x64.exe">Windows용 내려받기<small>64비트 · exe</small></a>
+        </div>
+        <p class="meta"><span data-version>최신 버전</span> · MIT 라이선스 · <a href="https://github.com/leekh4232/txt2epub/releases">이전 버전과 변경 내용</a></p>
+      </div>
+
+      <div class="turn" role="img" aria-label="txt 원고의 제목 줄이 전자책의 목차와 본문으로 바뀌는 모습">
+        <div class="raw" aria-hidden="true"><b>1권</b>
+
+<b>1장 첫 만남(1)</b>
+
+비가 그친 아침이었다.
+골목 끝 책방에는 불이 켜져 있었다.
+
+<b>1장 첫 만남(2)</b>
+
+우리는 말없이 걸었다.
+우산 끝에서 물방울이 떨어졌다.
+
+<b>2장 젖은 우산(1)</b></div>
+        <div class="page" aria-hidden="true">
+          <p class="vol">1권</p>
+          <h3>1장 첫 만남</h3>
+          <h4>첫 만남 (1)</h4>
+          <p>비가 그친 아침이었다.</p>
+          <p>골목 끝 책방에는 불이 켜져 있었다.</p>
+          <ul class="toc">
+            <li>1장 첫 만남<span>1권</span></li>
+            <li>2장 젖은 우산<span>1권</span></li>
+            <li>3장 오후의 편지<span>1권</span></li>
+          </ul>
+        </div>
+        <span class="tag t1" aria-hidden="true">원고.txt</span>
+        <span class="tag t2" aria-hidden="true">전자책.epub</span>
+      </div>
+    </div>
+
+    <div class="wrap hero-shot">
+      <figure class="shot">
+        <img src="assets/screen-main.png" width="2400" height="1600" alt="txt2epub 창. 왼쪽에 표지, 오른쪽에 원고·저장할 EPUB·커버 이미지 경로가 있고, 위쪽에 「EPUB 을 만들었습니다」 안내가 떠 있다.">
+      </figure>
+    </div>
+  </section>
+
+  <section class="ch" id="features" aria-labelledby="h-features">
+    <div class="wrap">
+      <p class="ch-no">1장</p>
+      <h2 id="h-features">하는 일</h2>
+      <p class="ch-lead">원고를 고르고 「변환 시작」을 누르면 목차가 있는 전자책이 나옵니다. 필요한 만큼만 손보면 됩니다.</p>
+      <dl class="rows">
+        <div><dt>목차 만들기</dt><dd>「1권」, 「1장 첫 만남(1)」, 「12화. 제목 (3)」 같은 제목 줄을 찾아 권·장·회차 제목으로 바꿉니다. 연재처마다 다른 회차 줄 형식 다섯 가지를 알아봅니다.</dd></div>
+        <div><dt>EPUB 3 변환</dt><dd>pandoc 으로 EPUB 3 파일을 만듭니다. 목차 페이지와 제목 페이지를 넣고, 회차마다 파일을 나눠 분량이 많은 책도 뷰어에서 빨리 열립니다.</dd></div>
+        <div><dt>글꼴과 스타일</dt><dd>본문은 Noto Serif KR, 제목은 Pretendard, 영문은 Crimson 으로 짠 스타일과 글꼴을 책 안에 담습니다. 스타일시트와 글꼴은 다른 것으로 바꿀 수 있습니다.</dd></div>
+        <div><dt>표지와 책 정보</dt><dd>표지 그림을 고르고 제목·작가·출판사·날짜·언어·소개·저작권·식별자를 적습니다. md 파일 앞머리(YAML)에 적어 둔 값은 자동으로 채웁니다.</dd></div>
+        <div><dt>인코딩 판별</dt><dd>UTF-8, CP949(EUC-KR), UTF-16 으로 저장한 원고를 알아서 읽습니다.</dd></div>
+        <div><dt>병합과 점검 도구</dt><dd>권마다 나뉜 txt 를 한 파일로 합치는 도구와, 완성한 EPUB 의 목차·표지·글꼴을 점검하는 도구가 함께 들어 있습니다.</dd></div>
+        <div><dt>명령줄 실행</dt><dd>명령줄 인자로 원고와 표지를 넘기면 기본값으로 변환하고 결과를 JSON 파일로 남깁니다. 스크립트나 AI 에이전트에서 부를 수 있습니다. 사용법은 <a href="https://github.com/leekh4232/txt2epub#명령줄">README</a>에 있습니다.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="ch" id="screens" aria-labelledby="h-screens">
+    <div class="wrap">
+      <p class="ch-no">2장</p>
+      <h2 id="h-screens">화면</h2>
+      <p class="ch-lead">창 하나에 파일, 메타데이터, 변환 옵션, 스타일·글꼴, 기록 탭이 있습니다. 밝은 테마와 어두운 테마를 고를 수 있고, 기본은 시스템 설정을 따릅니다.</p>
+      <div class="pair">
+        <figure>
+          <div class="shot"><img src="assets/screen-meta.png" width="2400" height="1600" loading="lazy" alt="어두운 테마의 메타데이터 탭. 제목, 작가, 출판사, 날짜, 언어, 소개, 저작권, 식별자 입력 칸이 있다."></div>
+          <figcaption>메타데이터 탭 (어두운 테마). 빈 칸은 책에 넣지 않습니다.</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><img src="assets/screen-style.png" width="2400" height="1600" loading="lazy" alt="스타일·글꼴 탭. 내장 style.css 와 직접 고른 CSS 중에서 고르고, 책에 담을 글꼴 목록을 편집한다."></div>
+          <figcaption>스타일·글꼴 탭. 글꼴 파일을 창으로 끌어다 놓아도 추가됩니다.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="ch" id="download" aria-labelledby="h-download">
+    <div class="wrap">
+      <p class="ch-no">3장</p>
+      <h2 id="h-download">내려받기</h2>
+      <p class="ch-lead">무료이고 가입이나 설치 프로그램이 없습니다. 항상 최신 릴리스의 파일을 받습니다.</p>
+      <div class="cards">
+        <div class="card">
+          <h3>macOS</h3>
+          <p class="file">txt2epub-macos-arm64.zip</p>
+          <ul>
+            <li>Apple Silicon(M1 이후) Mac 전용입니다. 인텔 Mac 에서는 실행되지 않습니다.</li>
+            <li>macOS 14.4 이상에서 실행됩니다.</li>
+          </ul>
+          <a class="btn" href="https://github.com/leekh4232/txt2epub/releases/latest/download/txt2epub-macos-arm64.zip">macOS용 내려받기</a>
+        </div>
+        <div class="card">
+          <h3>Windows</h3>
+          <p class="file">txt2epub-windows-x64.exe</p>
+          <ul>
+            <li>Windows 10·11 64비트용입니다.</li>
+            <li>설치 과정 없이 바로 실행하는 파일 하나입니다.</li>
+          </ul>
+          <a class="btn" href="https://github.com/leekh4232/txt2epub/releases/latest/download/txt2epub-windows-x64.exe">Windows용 내려받기</a>
+        </div>
+      </div>
+      <p class="note">변환에는 <a href="https://pandoc.org/">pandoc</a> 이 필요합니다. 컴퓨터에 없으면 프로그램이 알려 주고, 「자동 설치」를 누르면 pandoc 공식 배포판을 받아 둡니다. 관리자 권한은 필요 없습니다.</p>
+      <p class="note plain">본인이 권리를 가졌거나 변환이 허용된 원고에만 사용해 주세요.</p>
+    </div>
+  </section>
+
+  <section class="ch" id="install" aria-labelledby="h-install">
+    <div class="wrap">
+      <p class="ch-no">4장</p>
+      <h2 id="h-install">설치와 첫 실행</h2>
+      <p class="ch-lead">txt2epub 는 유료 개발자 인증서로 서명하지 않았습니다. 그래서 처음 열 때 운영체제가 경고를 띄웁니다. 아래 방법으로 한 번만 넘기면 됩니다.</p>
+      <div class="cards steps">
+        <div class="card">
+          <h3>macOS</h3>
+          <ol>
+            <li>받은 <code>txt2epub-macos-arm64.zip</code> 을 더블클릭해 풉니다.</li>
+            <li><code>txt2epub.app</code> 을 「응용 프로그램」 폴더로 옮깁니다. 이 폴더에 두어야 자동 업데이트가 됩니다.</li>
+            <li>앱을 엽니다. 열 수 없다는 경고가 뜨면 「완료」를 눌러 닫습니다.</li>
+            <li>「시스템 설정 → 개인정보 보호 및 보안」을 열고 아래쪽의 「그래도 열기」를 누릅니다. 다음부터는 그냥 열립니다.</li>
+          </ol>
+          <p style="margin:14px 0 0;color:var(--ink-2)">터미널이 편하면 3·4번 대신 아래 명령을 한 번 실행해도 됩니다.</p>
+          <pre>xattr -dr com.apple.quarantine /Applications/txt2epub.app</pre>
+        </div>
+        <div class="card">
+          <h3>Windows</h3>
+          <ol>
+            <li>받은 <code>txt2epub-windows-x64.exe</code> 를 원하는 폴더에 둡니다.</li>
+            <li>파일을 실행합니다. 「Windows의 PC 보호」 창이 뜨면 「추가 정보」를 누릅니다.</li>
+            <li>「실행」을 누릅니다. 다음부터는 그냥 열립니다.</li>
+          </ol>
+        </div>
+      </div>
+      <p class="note">처음 실행하면 pandoc 이 있는지부터 확인합니다. 없으면 창 위쪽에 안내가 나오고, 「자동 설치」를 누르면 받아서 바로 쓸 수 있습니다.</p>
+    </div>
+  </section>
+
+  <section class="ch" id="update" aria-labelledby="h-update">
+    <div class="wrap">
+      <p class="ch-no">5장</p>
+      <h2 id="h-update">자동 업데이트</h2>
+      <p class="ch-lead">새 버전이 나오면 프로그램이 알려 주고, 단추 하나로 바꿔 줍니다.</p>
+      <div class="update">
+        <ul>
+          <li>프로그램을 시작할 때 GitHub 릴리스에 새 버전이 있는지 확인합니다.</li>
+          <li>새 버전이 있으면 릴리스 노트와 함께 알림 창이 뜹니다. 「지금 업데이트」를 누르면 새 파일을 받아 크기와 해시를 확인한 뒤, 프로그램을 닫고 바꿔서 다시 엽니다.</li>
+          <li>「나중에」를 누르면 다음에 다시 알리고, 「이 버전 건너뛰기」를 누르면 그 버전은 다시 알리지 않습니다.</li>
+          <li>「도구」 메뉴의 「업데이트 확인」으로 직접 확인할 수 있습니다. 같은 메뉴에서 「시작할 때 업데이트 확인」을 끌 수 있습니다.</li>
+          <li>인터넷이 안 되거나 확인에 실패해도 변환은 그대로 됩니다.</li>
+          <li>바꾸는 데 실패하면 원래 프로그램으로 되돌리고, 다음에 열 때 이유를 알려 줍니다.</li>
+        </ul>
+        <figure>
+          <div class="shot"><img src="assets/screen-update.png" width="1120" height="920" loading="lazy" alt="업데이트 알림 창. 지금 버전과 새 버전, 릴리스 노트가 보이고 「이 버전 건너뛰기」, 「나중에」, 「지금 업데이트」 단추가 있다."></div>
+          <figcaption>새 버전 알림 창 (예시 화면)</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
 </main>
+
+<footer class="colophon">
+  <div class="wrap">
+    <h2>판권</h2>
+    <div>
+      <p>txt2epub 는 이광호가 만들어 MIT 라이선스로 공개합니다. 소스와 문제 제보는 <a href="https://github.com/leekh4232/txt2epub">GitHub 저장소</a>에서 받습니다.</p>
+      <p>책에 담는 글꼴 Noto Serif KR, Pretendard, Crimson 은 SIL Open Font License 1.1 을 따릅니다. 기본 스타일시트는 pandoc 의 epub.css 를 바탕으로 만들어 GPL-2.0-or-later 를 따릅니다. 변환은 pandoc(GPL)이 하고, 화면은 Qt for Python(LGPL-3.0)으로 만들었습니다. 자세한 내용은 <a href="https://github.com/leekh4232/txt2epub#출처와-라이선스">README 의 출처와 라이선스</a>에 있습니다.</p>
+      <p>본인이 권리를 가졌거나 변환이 허용된 원고에만 사용해 주세요.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // 최신 릴리스의 버전을 적는다. 실패하면 '최신 버전'이라는 글을 그대로 둔다.
+  fetch("https://api.github.com/repos/leekh4232/txt2epub/releases/latest")
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d || !/^v\d+\.\d+\.\d+$/.test(d.tag_name)) return;
+      document.querySelectorAll("[data-version]").forEach(function (el) { el.textContent = "최신 버전 " + d.tag_name; });
+    })
+    .catch(function () {});
+</script>
 </body>
 </html>

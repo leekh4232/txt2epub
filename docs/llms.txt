@@ -1,0 +1,24 @@
+# txt2epub
+
+> 소설 txt 원고의 권·장·회차 제목을 찾아 목차를 만들고, 표지와 글꼴을 담은 EPUB 3 전자책으로 바꾸는 macOS · Windows 데스크톱 프로그램. 변환은 pandoc 으로 내 컴퓨터에서 한다. 무료, MIT 라이선스. (A desktop app for macOS and Windows that turns a plain-text novel manuscript into an EPUB 3 e-book with a table of contents, cover and embedded fonts, using pandoc locally.)
+
+- 저장소: `leekh4232/txt2epub` · 개발자 이광호 · MIT
+- 내려받기: 최신 릴리스의 `txt2epub-macos-arm64.zip`(Apple Silicon, macOS 14.4 이상) · `txt2epub-windows-x64.exe`(Windows 10·11 64비트)
+- 실행 파일: macOS `/Applications/txt2epub.app/Contents/MacOS/txt2epub`, Windows 는 받은 exe, 소스는 `python -m txt2epub`
+- 변환: `txt2epub --input 책.md --cover cover.png --auto --close-on-done --result-json 결과.json`. 원고는 md 또는 txt. `--output` 을 주지 않으면 원고 옆에 `도서명ㅣ작가명.epub` 으로 저장한다. `--cover ""` 는 표지 없이, `--meta KEY=VALUE`(title·author·publisher·date·lang·description·rights·identifier)는 여러 번 쓸 수 있다. 성공하면 종료 코드 0 이고 결과 JSON 의 `status` 가 `done` 이다(`output` · `size_mb` · `toc_items` · `fonts` · `warnings`). 실패하면 종료 코드 1, `status` 는 `fail`, 이유는 `message`
+- 확인: `txt2epub --check` 는 pandoc 과 내장 리소스를 확인한다. 정상이면 종료 코드 0. Windows 실행 파일은 창 프로그램이라 출력을 파일이나 파이프로 받아야 한다
+- 원고 도구(창 없이 실행): `txt2epub txt2md 원고.txt [출력.md] [--title 제목] [--author 작가] [--publisher 출판사] [--date 날짜] [--rights 저작권] [--intro-title 제목] [--analyze]`, `txt2epub merge_txt <폴더 또는 txt 여러 개> [-o 병합.txt] [--mark-volumes] [--dry-run]`, `txt2epub check_epub 책.epub [--title 제목] [--author 작가] [--toc 목차 항목 수] [--cover]`
+- 제목 구조: `# 도서명` → `## 권` → `### 장` → `#### 회차`. 전자책 목차에는 권과 장이 들어간다
+- pandoc: 함께 배포하지 않는다. 없으면 화면의 「자동 설치」가 pandoc 공식 릴리스에서 받아 `~/.config/txt2epub/bin` 에 둔다
+- 자동 업데이트: 시작할 때 GitHub 릴리스를 확인하고, 새 버전이 있으면 알린 뒤 내려받아 교체하고 다시 실행한다. 변환 인자를 주어 실행하면 알림이 끼어들지 않는다
+- 본인이 권리를 가졌거나 변환이 허용된 원고에만 사용한다
+
+## Docs
+
+- [README (전체 설명)](https://raw.githubusercontent.com/leekh4232/txt2epub/main/README.md): 설치, 사용 방법, 명령줄 인자, 자동 업데이트, 빌드와 배포, 출처와 라이선스
+- [소개 페이지](https://txt2epub.hossam.kr/): 기능 요약, 화면, 내려받기
+
+## Optional
+
+- [GitHub 저장소](https://github.com/leekh4232/txt2epub)
+- [릴리스](https://github.com/leekh4232/txt2epub/releases)
