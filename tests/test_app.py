@@ -189,12 +189,12 @@ RELEASE = update.Release("9.9.9", "## 바뀐 점\n- 시험", "https://github.com
                          (update.Asset("txt2epub-macos-arm64.zip", "", 1), update.Asset("txt2epub-windows-x64.exe", "", 1)))
 
 
-def test_update_check_runs_on_plain_start_only(window, qapp, monkeypatch):
+def test_update_check_runs_on_plain_start_only(window, qapp, monkeypatch, tmp_path):
     """명령줄로 변환을 맡긴 실행에서는 업데이트 알림이 끼어들지 않는다."""
     calls = []
     monkeypatch.setattr(app_mod.App, "check_update", lambda self, manual=True: calls.append((self, manual)))
     monkeypatch.setattr(app_mod.App, "show_update_error", lambda self: calls.append((self, "error")))
-    plain, job = window(), window("--input", "없는.md", "--result-json", "r.json")
+    plain, job = window(), window("--input", "없는.md", "--result-json", str(tmp_path / "r.json"))
     off = window()
     off.settings.setValue("update_check", False)
     quiet = window()  # '시작할 때 업데이트 확인'을 끈 뒤에 연 창
