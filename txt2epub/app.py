@@ -208,6 +208,14 @@ def decode_head(path, size):
     return decode_text(data)
 
 
+def glob_escape(path):
+    """pandoc 은 --epub-embed-font 값을 glob 패턴으로 읽는다. 경로의 [ * ? < 를 글자 그대로 찾게 바꾼다.
+
+    바꾸지 않으면 '[소설] 원고' 같은 폴더 안의 글꼴을 찾지 못해, 경고만 남기고 글꼴 없는 EPUB 이 만들어진다.
+    """
+    return re.sub(r'([\[*?<])', r'[\1]', str(path))
+
+
 def epub_filename(title, author):
     """EPUB 파일 이름 규칙: '도서명ㅣ작가명.epub' (구분자는 한글 모음 'ㅣ'). 작가가 없으면 '도서명.epub'."""
     clean = lambda t: re.sub(r'\s+', ' ', re.sub(r'[\\/:*?"<>|]', '_', t)).strip(' .')
@@ -1589,7 +1597,7 @@ class App(QMainWindow):
         if cover:
             cmd.append(f'--epub-cover-image={self.resolve(cover)}')
         for ft in self.fonts:
-            cmd.append(f'--epub-embed-font={ft["path"]}')
+            cmd.append(f'--epub-embed-font={glob_escape(ft["path"])}')
         if self.v_resource.get().strip():
             cmd.append(f'--resource-path={self.v_resource.get().strip()}')
         for k, _ in META_FIELDS:
@@ -1632,14 +1640,10 @@ class App(QMainWindow):
         if any(ft['builtin'] for ft in self.fonts) or self.v_css_mode.get() == 'builtin':
             self.warn_box('내장 리소스', '내장 CSS/폰트는 프로그램 실행 중에만 존재하는 임시 경로입니다.\n'
                           '배치 파일에는 입력 파일 폴더의 같은 이름 파일을 쓰도록 기록합니다.')
-            base = Path(inp).parent
-            fixed = []
-            for a in cmd:
-                for key in ('--css=', '--epub-embed-font='):
-                    if a.startswith(key) and Path(a[len(key):]).parent == RES_DIR:
-                        a = key + Path(a[len(key):]).name
-                fixed.append(a)
-            cmd = fixed
+            builtin = {f'--css={RES_DIR / "style.css"}': '--css=style.css'}
+            builtin.update({f'--epub-embed-font={glob_escape(ft["path"])}': f'--epub-embed-font={ft["name"]}'
+                            for ft in self.fonts if ft['builtin']})
+            cmd = [builtin.get(a, a) for a in cmd]
         p, _ = QFileDialog.getSaveFileName(self, '배치 파일 저장', str(Path(inp).parent / 'pandoc-works-new.bat'),
                                            '배치 파일 (*.bat)')
         if not p:
@@ -2146,7 +2150,7 @@ class App(QMainWindow):
 
 
 def parse_args(argv=None):
-    ap = argparse.ArgumentParser(description=APP_TITLE)
+    ap = argparse.ArgumentParser(prog='txt2epub', description=APP_TITLE)
     ap.add_argument('--check', action='store_true', help='pandoc 확인만 하고 종료')
     ap.add_argument('--input')
     ap.add_argument('--output')
@@ -2207,7 +2211,8 @@ def selftest(out):
                 break
         if w.pandoc_exe:
             lines.append(f'convert: {w.result}')
-            ok = w.result.get('status') == 'done' and (work / '시험 도서ㅣ호쌤.epub').is_file()
+            ok = (w.result.get('status') == 'done' and (work / '시험 도서ㅣ호쌤.epub').is_file()
+                  and w.result.get('fonts') == len(BAT_DEFAULTS['fonts']))   # 내장 글꼴이 모두 담겼는지
         else:
             lines.append('convert: pandoc 없음 · 변환 시험 생략')
         lines.append(f'resources: {sorted(p.name for p in RES_DIR.iterdir())}')

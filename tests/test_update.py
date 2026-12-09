@@ -1,0 +1,412 @@
+"""자동 업데이트: 버전 비교, 릴리스 응답 해석, 첨부 파일 고르기, 건너뛴 버전, 받기, 보조 스크립트."""
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from txt2epub import __version__
+from txt2epub import update as U
+
+BASE = "https://github.com/leekh4232/txt2epub/releases/download/v0.2.0/"
+MAC, WIN = "txt2epub-macos-arm64.zip", "txt2epub-windows-x64.exe"
+
+
+def release_json(tag="v0.2.0", **extra):
+    data = {
+        "tag_name": tag, "draft": False, "prerelease": False, "body": "## 바뀐 점\n- 자동 업데이트",
+        "html_url": f"https://github.com/leekh4232/txt2epub/releases/tag/{tag}",
+        "assets": [
+            {"name": MAC, "size": 300, "browser_download_url": BASE + MAC, "digest": "sha256:" + "a" * 64},
+            {"name": WIN, "size": 400, "browser_download_url": BASE + WIN},
+            {"name": "evil.exe", "size": 1, "browser_download_url": "https://example.com/evil.exe"},
+        ],
+    }
+    data.update(extra)
+    return data
+
+
+def getter(data):
+    return lambda url: json.dumps(data).encode()
+
+
+# ------------------------------------------------------------ 버전
+
+
+def test_https_uses_os_trust_store(monkeypatch):
+    """묶은 프로그램에는 파이썬의 인증서 묶음이 없다. 그것 없이도 OS 저장소로 서버를 확인해야 한다."""
+    import truststore
+    seen = {}
+
+    def fake_urlopen(req, timeout, context):
+        seen.update(timeout=timeout, context=context)
+        return io.BytesIO(b"{}")
+
+    monkeypatch.undo()  # conftest 의 네트워크 차단을 풀고 진짜 urlopen 이 넘기는 인자를 본다
+    monkeypatch.setattr(U.urllib.request, "urlopen", fake_urlopen)
+    assert U._http_get(U.API_URL) == b"{}"
+    assert isinstance(seen["context"], truststore.SSLContext) and seen["timeout"] == 15
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("v0.1.0", (0, 1, 0)), ("1.20.3", (1, 20, 3)), (" v2.0.0 ", (2, 0, 0)),
+    ("v1.2", None), ("v1.2.3-beta", None), ("nightly", None), ("", None),
+])
+def test_parse_version(text, expected):
+    assert U.parse_version(text) == expected
+
+
+@pytest.mark.parametrize("latest, current, newer", [
+    ("0.2.0", "0.1.0", True), ("v0.10.0", "0.9.9", True), ("1.0.0", "0.99.99", True),
+    ("0.1.0", "0.1.0", False), ("0.1.0", "0.2.0", False), ("이상한값", "0.1.0", False),
+])
+def test_is_newer_compares_numbers_not_text(latest, current, newer):
+    assert U.is_newer(latest, current) is newer
+
+
+def test_program_version_is_comparable_and_matches_pyproject():
+    assert U.parse_version(__version__) is not None
+    pyproject = (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+    assert f'version = "{__version__}"' in pyproject
+
+
+# ------------------------------------------------------------ 릴리스 응답
+
+
+def test_parse_release_reads_version_notes_and_own_assets_only():
+    r = U.parse_release(release_json())
+    assert r.version == "0.2.0" and "자동 업데이트" in r.notes and r.page.endswith("/tag/v0.2.0")
+    assert [a.name for a in r.assets] == [MAC, WIN]
+    assert r.assets[0].sha256 == "a" * 64 and r.assets[0].size == 300 and r.assets[1].sha256 == ""
+
+
+@pytest.mark.parametrize("data", [
+    release_json(draft=True), release_json(prerelease=True), release_json(tag="nightly"), {}, [],
+])
+def test_parse_release_ignores_drafts_prereleases_and_odd_tags(data):
+    assert U.parse_release(data) is None
+
+
+def test_pick_asset_per_os():
+    r = U.parse_release(release_json())
+    assert U.pick_asset(r, "darwin").name == MAC
+    assert U.pick_asset(r, "win32").name == WIN
+    assert U.pick_asset(r, "linux") is None
+    assert U.pick_asset(U.parse_release(release_json(assets=[])), "darwin") is None
+
+
+def test_asset_and_app_names_match_the_build():
+    root = Path(__file__).parent.parent
+    workflow = (root / ".github/workflows/build.yml").read_text(encoding="utf-8")
+    for name in U.ASSET_NAMES.values():
+        assert name in workflow
+    spec = (root / "txt2epub.spec").read_text(encoding="utf-8")
+    assert f'name="{U._APP_NAME}"' in spec and U._MAC_BINARY.endswith("/txt2epub")
+
+
+def test_fetch_latest_no_release_and_network_errors():
+    def not_found(url):
+        raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+
+    def limited(url):
+        raise urllib.error.HTTPError(url, 403, "rate limit", None, None)
+
+    def offline(url):
+        raise urllib.error.URLError("no network")
+
+    assert U.fetch_latest(not_found) is None
+    for bad in (limited, offline, lambda url: b"<html>"):
+        with pytest.raises(U.UpdateError):
+            U.fetch_latest(bad)
+
+
+def test_no_network_is_an_update_error_not_a_crash():
+    """네트워크가 없으면(conftest 가 막아 둠) UpdateError 로 알릴 뿐 다른 예외가 새지 않는다."""
+    with pytest.raises(U.UpdateError, match="연결하지 못했습니다"):
+        U.find_update("0.1.0")
+
+
+# ------------------------------------------------------------ 새 버전 찾기와 건너뛰기
+
+
+def test_find_update_only_when_newer():
+    assert U.find_update("0.1.0", get=getter(release_json())).version == "0.2.0"
+    assert U.find_update("0.2.0", get=getter(release_json())) is None
+    assert U.find_update("0.3.0", get=getter(release_json())) is None
+
+
+def test_skipped_version_is_quiet_on_start_but_shown_on_manual_check():
+    assert U.find_update("0.1.0", skipped="0.2.0", get=getter(release_json())) is None
+    assert U.find_update("0.1.0", skipped="0.2.0", manual=True, get=getter(release_json())).version == "0.2.0"
+    # 건너뛴 것보다 더 새 버전이 나오면 다시 알린다
+    assert U.find_update("0.1.0", skipped="0.2.0", get=getter(release_json("v0.3.0"))).version == "0.3.0"
+
+
+# ------------------------------------------------------------ 받기와 확인
+
+
+class FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+
+def app_zip() -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("txt2epub.app/Contents/MacOS/txt2epub", "#!/bin/sh\n")
+    return buf.getvalue()
+
+
+def asset_for(name: str, body: bytes, **kw) -> U.Asset:
+    return U.Asset(name, BASE + name, kw.pop("size", len(body)), kw.pop("sha256", hashlib.sha256(body).hexdigest()))
+
+
+def test_download_reports_progress_and_verifies(tmp_path):
+    body = app_zip()
+    seen = []
+    path = U.download(asset_for(MAC, body), tmp_path, lambda done, total: seen.append((done, total)),
+                      opener=lambda req, timeout: FakeResponse(body))
+    assert path.read_bytes() == body and seen[-1] == (len(body), len(body))
+
+
+@pytest.mark.parametrize("name, body, kw, message", [
+    (WIN, b"MZ" + b"0" * 10, {"size": 99}, "크기"),
+    (WIN, b"MZ" + b"0" * 10, {"sha256": "b" * 64}, "해시"),
+    (WIN, b"<html>error</html>", {}, "실행 파일"),
+    (MAC, b"PK not a zip", {}, "zip"),
+])
+def test_download_rejects_wrong_size_hash_or_format(tmp_path, name, body, kw, message):
+    with pytest.raises(U.UpdateError, match=message):
+        U.download(asset_for(name, body, **kw), tmp_path, opener=lambda req, timeout: FakeResponse(body))
+    assert not (tmp_path / name).exists()  # 잘못 받은 파일은 남기지 않는다
+
+
+def test_download_rejects_zip_without_the_app(tmp_path):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("readme.txt", "x")
+    with pytest.raises(U.UpdateError, match="zip"):
+        U.download(asset_for(MAC, buf.getvalue()), tmp_path, opener=lambda req, timeout: FakeResponse(buf.getvalue()))
+
+
+def test_download_cancel_and_network_error(tmp_path):
+    body = b"MZ" + b"0" * (1 << 17)
+    asset = asset_for(WIN, body)
+    with pytest.raises(U.Cancelled):
+        U.download(asset, tmp_path, cancelled=lambda: True, opener=lambda req, timeout: FakeResponse(body))
+
+    def offline(req, timeout):
+        raise urllib.error.URLError("no network")
+
+    with pytest.raises(U.UpdateError, match="받지 못했습니다"):
+        U.download(asset, tmp_path, opener=offline)
+    assert not (tmp_path / asset.name).exists()
+
+
+# ------------------------------------------------------------ 바꿔 끼울 대상
+
+
+def test_install_target(tmp_path):
+    exe = tmp_path / "Applications" / "txt2epub.app" / "Contents" / "MacOS" / "txt2epub"
+    exe.parent.mkdir(parents=True)
+    assert U.install_target(str(exe), frozen=False, platform="darwin") is None  # 소스 실행
+    assert U.install_target(str(exe), frozen=True, platform="darwin") == tmp_path / "Applications" / "txt2epub.app"
+    assert U.install_target(str(tmp_path / "txt2epub.exe"), frozen=True, platform="win32") == tmp_path / "txt2epub.exe"
+    moved = tmp_path / "AppTranslocation" / "X" / "d" / "txt2epub.app" / "Contents" / "MacOS" / "txt2epub"
+    moved.parent.mkdir(parents=True)
+    assert U.install_target(str(moved), frozen=True, platform="darwin") is None
+    assert U.install_target("/usr/bin/txt2epub", frozen=True, platform="linux") is None
+
+
+def test_install_target_needs_write_permission(tmp_path, monkeypatch):
+    monkeypatch.setattr(os, "access", lambda path, mode: False)
+    assert U.install_target(str(tmp_path / "txt2epub.exe"), frozen=True, platform="win32") is None
+
+
+def test_take_error_reads_once():
+    assert U.take_error() == ""
+    U.error_file().parent.mkdir(parents=True, exist_ok=True)
+    U.error_file().write_text("\ufeff교체 실패\n", encoding="utf-8")  # PowerShell 은 BOM 을 붙여 쓴다
+    assert U.take_error() == "교체 실패" and U.take_error() == ""
+
+
+# ------------------------------------------------------------ 보조 스크립트
+
+
+def ended_pid() -> int:
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()
+    return p.pid
+
+
+def test_windows_script_waits_replaces_restores_and_relaunches():
+    s = U.windows_script(Path(r"C:\Users\O'Neil\앱\txt2epub.exe"), Path(r"C:\Temp\new.exe"), 4321,
+                         Path(r"C:\cfg\update-error.txt"))
+    assert "$exe = 'C:\\Users\\O''Neil\\앱\\txt2epub.exe'" in s  # 작은따옴표는 두 번 써서 넘긴다
+    assert "Get-Process -Id 4321" in s
+    order = [s.index(x) for x in ("Get-Process -Id", "Move-Item -LiteralPath $exe -Destination $old",
+                                  "Move-Item -LiteralPath $new -Destination $exe",
+                                  "Move-Item -LiteralPath $old -Destination $exe", "Set-Content -LiteralPath $err",
+                                  "Start-Process -FilePath $exe")]
+    assert order == sorted(order)
+    assert "Start-Process" not in U.windows_script(Path("a.exe"), Path("b.exe"), 1, Path("e"), relaunch=False)
+
+
+def test_start_install_writes_powershell_script_with_bom(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(subprocess, "Popen", lambda args, **kw: calls.append((args, kw)))
+    for name in ("CREATE_NO_WINDOW", "CREATE_NEW_PROCESS_GROUP"):
+        monkeypatch.setattr(subprocess, name, 0, raising=False)
+    new = tmp_path / WIN
+    U.start_install(Path(r"C:\앱\txt2epub.exe"), new, pid=7, platform="win32")
+    script = tmp_path / "update.ps1"
+    assert script.read_bytes().startswith(b"\xef\xbb\xbf") and "C:\\앱\\txt2epub.exe" in script.read_text("utf-8")
+    args, kw = calls[0]
+    assert args[0] == "powershell" and args[-1] == str(script)
+    assert kw["env"]["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+
+
+win_only = pytest.mark.skipif(sys.platform != "win32", reason="PowerShell 로 실제 교체를 해 본다")
+
+
+@win_only
+def test_windows_script_replaces_exe(tmp_path):
+    # 경로에 공백·따옴표·한글이 있어도 된다
+    installed = tmp_path / "내 앱's 폴더" / "txt2epub.exe"
+    installed.parent.mkdir()
+    installed.write_bytes(b"MZ old")
+    work = tmp_path / "work"
+    work.mkdir()
+    new = work / WIN
+    new.write_bytes(b"MZ new")
+    p = U.start_install(installed, new, pid=ended_pid(), platform="win32", relaunch=False)
+    assert p.wait(timeout=120) == 0
+    assert installed.read_bytes() == b"MZ new"
+    assert not Path(f"{installed}.old").exists() and not new.exists()
+    assert U.take_error() == ""
+
+
+@win_only
+def test_windows_script_waits_for_the_app_to_exit(tmp_path):
+    installed = tmp_path / "txt2epub.exe"
+    installed.write_bytes(b"MZ old")
+    new = tmp_path / "work" / WIN
+    new.parent.mkdir()
+    new.write_bytes(b"MZ new")
+    running = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        p = U.start_install(installed, new, pid=running.pid, platform="win32", relaunch=False)
+        with pytest.raises(subprocess.TimeoutExpired):
+            p.wait(timeout=4)
+        assert installed.read_bytes() == b"MZ old"  # 아직 손대지 않음
+    finally:
+        running.kill()
+        running.wait()
+    assert p.wait(timeout=120) == 0
+    assert installed.read_bytes() == b"MZ new"
+
+
+@win_only
+def test_windows_script_restores_old_exe_when_new_one_is_missing(tmp_path):
+    installed = tmp_path / "txt2epub.exe"
+    installed.write_bytes(b"MZ old")
+    work = tmp_path / "work"
+    work.mkdir()
+    p = U.start_install(installed, work / "없는파일.exe", pid=ended_pid(), platform="win32", relaunch=False)
+    assert p.wait(timeout=120) == 0
+    assert installed.read_bytes() == b"MZ old"
+    assert not Path(f"{installed}.old").exists()
+    assert "되돌렸습니다" in U.take_error()
+
+
+def fake_app(folder: Path, text: str) -> Path:
+    """version.txt 로 어느 쪽인지 알아볼 수 있는 가짜 txt2epub.app."""
+    app = folder / "txt2epub.app"
+    binary = app / "Contents" / "MacOS" / "txt2epub"
+    binary.parent.mkdir(parents=True)
+    binary.write_text("#!/bin/sh\n")
+    binary.chmod(0o755)
+    (app / "version.txt").write_text(text)
+    return app
+
+
+def zipped(app: Path, out: Path) -> Path:
+    subprocess.run(["/usr/bin/ditto", "-c", "-k", "--keepParent", str(app), str(out)], check=True)
+    return out
+
+
+mac_only = pytest.mark.skipif(sys.platform != "darwin", reason="맥의 ditto 로 실제 교체를 해 본다")
+
+
+@mac_only
+def test_mac_script_replaces_app(tmp_path):
+    # 경로에 공백·따옴표·한글이 있어도 된다
+    installed = fake_app(tmp_path / "내 앱's 폴더", "old")
+    work = tmp_path / "work"
+    work.mkdir()
+    archive = zipped(fake_app(tmp_path / "build", "new"), work / MAC)
+    p = U.start_install(installed, archive, pid=ended_pid(), platform="darwin", relaunch=False)
+    assert p.wait(timeout=60) == 0, (work / "update.log").read_text()
+    assert (installed / "version.txt").read_text() == "new"
+    assert os.access(installed / "Contents" / "MacOS" / "txt2epub", os.X_OK)
+    assert not Path(f"{installed}.old").exists() and not archive.exists()
+    assert U.take_error() == ""
+
+
+@mac_only
+def test_mac_script_waits_for_the_app_to_exit(tmp_path):
+    installed = fake_app(tmp_path / "apps", "old")
+    work = tmp_path / "work"
+    work.mkdir()
+    archive = zipped(fake_app(tmp_path / "build", "new"), work / "a.zip")
+    running = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        p = U.start_install(installed, archive, pid=running.pid, platform="darwin", relaunch=False)
+        with pytest.raises(subprocess.TimeoutExpired):
+            p.wait(timeout=2)
+        assert (installed / "version.txt").read_text() == "old"  # 아직 손대지 않음
+    finally:
+        running.kill()
+        running.wait()
+    assert p.wait(timeout=60) == 0
+    assert (installed / "version.txt").read_text() == "new"
+
+
+@mac_only
+def test_mac_script_keeps_old_app_when_archive_is_bad(tmp_path):
+    installed = fake_app(tmp_path / "apps", "old")
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "bad.zip").write_bytes(b"not a zip")
+    p = U.start_install(installed, work / "bad.zip", pid=ended_pid(), platform="darwin", relaunch=False)
+    assert p.wait(timeout=60) == 1
+    assert (installed / "version.txt").read_text() == "old"
+    assert "압축" in U.take_error()
+
+
+@mac_only
+def test_mac_script_restores_old_app_when_new_one_cannot_be_placed(tmp_path):
+    installed = fake_app(tmp_path / "apps", "old")
+    work = tmp_path / "work"
+    work.mkdir()
+    archive = zipped(fake_app(tmp_path / "build", "new"), work / "a.zip")
+    script = U.mac_script(installed, archive, ended_pid(), work, U.error_file(), relaunch=False)
+    # 새 앱을 놓는 단계만 실패하게 만든다
+    broken, n = re.subn(r'if ! mv "\$NEW" "\$APP"; then', 'if ! false; then', script)
+    assert n == 1
+    path = work / "update.sh"
+    path.write_text(broken, encoding="utf-8")
+    assert subprocess.run(["/bin/sh", str(path)], capture_output=True).returncode == 1
+    assert (installed / "version.txt").read_text() == "old"
+    assert not Path(f"{installed}.old").exists()
+    assert "되돌렸습니다" in U.take_error()

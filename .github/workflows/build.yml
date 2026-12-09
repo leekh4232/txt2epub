@@ -1,0 +1,83 @@
+name: build
+
+# 태그(v*)를 push 하면 두 OS 빌드를 만들어 릴리스에 붙인다.
+# 태그 없이 빌드만 확인하려면 Actions 화면에서 수동 실행(workflow_dispatch)한다.
+# 프로그램의 자동 업데이트는 이 릴리스의 txt2epub-macos-arm64.zip · txt2epub-windows-x64.exe 를 받는다.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: pandoc 설치 (테스트와 점검에서 실제로 변환해 본다)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            brew install pandoc
+          else
+            choco install pandoc -y --no-progress
+          fi
+      - name: 의존성 설치
+        run: python -m pip install -e ".[dev]"
+      - name: 태그와 프로그램 버전이 같은지 확인
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version=$(python -c "import txt2epub; print(txt2epub.__version__)")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "태그($GITHUB_REF_NAME)와 txt2epub/__init__.py 의 버전($version)이 다릅니다."
+            exit 1
+          fi
+      - name: 테스트
+        run: python -m pytest -q -rs
+      - name: 빌드
+        run: pyinstaller --noconfirm txt2epub.spec
+      - name: 빌드한 프로그램 점검
+        run: python tools/check_build.py
+      - name: 맥 앱 압축
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/txt2epub.app txt2epub-macos-arm64.zip
+      - name: 윈도우 실행 파일 이름 정리
+        if: runner.os == 'Windows'
+        run: Copy-Item dist/txt2epub.exe txt2epub-windows-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: txt2epub-${{ runner.os }}
+          path: |
+            txt2epub-macos-arm64.zip
+            txt2epub-windows-x64.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: 릴리스에 첨부
+        # 이미 만들어 둔 릴리스가 있으면 빌드 결과만 첨부한다
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
